@@ -43,6 +43,7 @@ Suggests:
     DBI, odbc, RMariaDB, RPostgres,
     rmarkdown,
     survey,
-    ggplot2
+    ggplot2,
+    testthat
 VignetteBuilder: knitr
 RoxygenNote: 7.3.3

@@ -69,7 +69,7 @@
       if(length(grep('imeout',ccond)) > 0) {
         message("Timeout was reached: No data pulled", "\n")
       } else if(length(grep('Could not resolve', ccond))>0) {
-        message(cond)
+        message(conditionMessage(cond))
         #message("Could not resolve host", "\n")
       } else { message(paste(c("URL ", url, " does not seem to exist"), collapse='')) }   
       
@@ -77,7 +77,7 @@
       return(NULL)
     },
     warning=function(cond) {
-      message(cond)
+      message(conditionMessage(cond))
       return(NULL)
     }
   )
