@@ -61,7 +61,7 @@ nhanes <- function(nh_table, includelabels = FALSE,
     nh_year <- .get_year_from_nh_table(nh_table)
     
     if(startsWith(nh_table, "Y_")) {
-      url <- paste0('https://wwwn.cdc.gov/Nchs/Data/', nh_year, '/Public/2012/DataFiles/', nh_table, '.XPT')
+      url <- paste0(nhanesManifestPrefix, '/Nchs/Data/', nh_year, '/Public/2012/DataFiles/', nh_table, '.XPT')
     } else {
       url <- paste0(nhanesTableURL, nh_year, '/DataFiles/', nh_table, '.XPT')
     }
@@ -73,17 +73,19 @@ nhanes <- function(nh_table, includelabels = FALSE,
     }
     tf <- tempfile()
     if (isTRUE(nhanesOptions("log.access"))) message("Downloading: ", url)
-    download.file(url, tf, mode = "wb", quiet = TRUE)
+    suppressWarnings(download.file(url, tf, mode = "wb", quiet = TRUE))
     on.exit(unlink(tf), add = TRUE)
     
     nh_df <- read.xport(tf, check.names = FALSE)
 
     if(translated){
       # suppress warning because there will be a warning and the function returns NULL when no columns need to translated.
-      suppressWarnings(suppressMessages({nh_df <-
-        nhanesTranslate(nh_table,colnames = colnames(nh_df)[2:ncol(nh_df)], 
-                        data = nh_df, nchar = nchar,
-                        cleanse_numeric = cleanse_numeric)
+      suppressWarnings(suppressMessages({
+        nh_df_trans <-
+          nhanesTranslate(nh_table, colnames = colnames(nh_df)[2:ncol(nh_df)],
+                          data = nh_df, nchar = nchar,
+                          cleanse_numeric = cleanse_numeric)
+        if (!is.null(nh_df_trans)) nh_df <- nh_df_trans
       }))
     }
     
@@ -177,21 +179,19 @@ nhanesFromURL <- function(url, translated = TRUE, cleanse_numeric = TRUE,
       oopt <- options(timeout = max(min_timeout, getOption("timeout")))
       on.exit(options(oopt))
   }
+  tf <- tempfile()
+  on.exit(unlink(tf), add = TRUE)
   nh_df <-
     tryCatch({    
-      tf <- tempfile()
       if (isTRUE(nhanesOptions("log.access"))) message("Downloading: ", url)
-      download.file(url, tf, mode = "wb", quiet = TRUE)
-      nh_df <- read.xport(tf, check.names = FALSE)
-      unlink(tf)
-      nh_df
+      suppressWarnings(download.file(url, tf, mode = "wb", quiet = TRUE))
+      read.xport(tf, check.names = FALSE)
     },
     error = function(cond) {
-      stop(paste0("could not find a XPT file at: ", url))
-    },
-    warning = function(cond) {
-      warning(cond)
+      message("Could not find a XPT file at: ", url)
+      return(NULL)
     })
+  if (is.null(nh_df)) return(NULL)
   if (translated) {
     cburl <- paste0(file_path_sans_ext(url), ".htm")
     cb <- nhanesCodebookFromURL(cburl)
@@ -263,14 +263,14 @@ nhanesDXA <- function(year, suppl=FALSE, destfile=NULL, adjust_timeout = TRUE) {
       if (isTRUE(nhanesOptions("log.access"))) message("Downloading: ", url)
       if(!is.null(destfile)) {
         ok <- suppressWarnings(tryCatch({download.file(url, destfile, mode="wb", quiet=TRUE)},
-                                        error=function(cond){message(cond); return(NULL)}))         
+                                        error=function(cond){message(conditionMessage(cond)); return(NULL)}))         
         return(ok)
       } else {
         tf <- tempfile()
         on.exit(unlink(tf), add = TRUE)
         ok <- suppressWarnings(tryCatch({download.file(url, tf, mode="wb", quiet=TRUE)},
-                                        error=function(cond){message(cond); return(NULL)}))
-        if(!is.null(ok)) {
+                                        error=function(cond){message(conditionMessage(cond)); return(NULL)}))
+        if(!is.null(ok) && ok == 0) {
           return(read.xport(tf)) # check.names = FALSE ? Will change X_MULT_ to MULT_
         } else { return(NULL) }
       }
@@ -474,6 +474,7 @@ nhanesSummary_data <- function(nh_table, src = nhanes(nh_table, ...), ...)
 {
   ## start by getting data, delegating details to nhanes()
   df <- src
+  if (is.null(df)) return(NULL)
   var_info <- lapply(df, variableSummary_data)
   nhtatt <- Reduce(rbind, var_info)
   nhtatt <- cbind(varname = names(df),
@@ -540,6 +541,7 @@ nhanesSummary_codebook <- function(nh_table, src = nhanesCodebook(nh_table, ...)
   ## start by getting codebook. This is a list, not data.frame, with
   ## one component for each variable
   df <- src
+  if (is.null(df)) return(NULL)
   var_info <- lapply(df, variableSummary_codebook)
   nhtatt <- Reduce(rbind, var_info)
   if (!missing(nh_table)) nhtatt <- cbind(table = nh_table, nhtatt)
@@ -589,6 +591,7 @@ nhanesTableSummary <- function(nh_table, use = c("data", "codebook", "both"), ..
          both = {
            info_cb <- nhanesSummary_codebook(nh_table)
            info_data <- nhanesSummary_data(nh_table)
+           if (is.null(info_cb) || is.null(info_data)) return(NULL)
            ## merge them, but be careful because they may not be in
            ## same order (esp in the database)
            rownames(info_data) <- info_data$varname

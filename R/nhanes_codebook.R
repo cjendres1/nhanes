@@ -44,14 +44,14 @@ nhanesCodebook <- function(nh_table, colname=NULL, dxa=FALSE) {
   }
   
   if(dxa) {
-    url <- "https://wwwn.cdc.gov/nchs/data/nhanes/dxa/dxx_d.htm"
+    url <- paste0(nhanesManifestPrefix, "/nchs/data/nhanes/dxa/dxx_d.htm")
   } else {
     nh_year <- .get_year_from_nh_table(nh_table)
     if(anyNA(nh_year)) {
       return(NULL)
     }
     if(nh_year == "Nnyfs"){
-      url <- paste0("https://wwwn.cdc.gov/Nchs/", nh_year, '/', nh_table, '.htm')
+      url <- paste0(nhanesManifestPrefix, "/Nchs/", nh_year, '/', nh_table, '.htm')
     } else {
       url <- paste0(nhanesTableURL, nh_year, '/DataFiles/', nh_table, '.htm')
     }
@@ -59,12 +59,20 @@ nhanesCodebook <- function(nh_table, colname=NULL, dxa=FALSE) {
   hurl <- .checkHtml(url)
   ##will be NA if the CDC handled a page not found error - then try restricted
   if( is.null(hurl) ||  is.na(hurl)) {
-    url = paste0("https://wwwn.cdc.gov/Nchs/Nhanes/limited_access/", nh_table, ".htm")
+    url = paste0(nhanesManifestPrefix, "/Nchs/Nhanes/limited_access/", nh_table, ".htm")
     hurl = .checkHtml(url)
-    if(is.null(hurl) || is.na(hurl)) stop(paste0("could not find a web page for ", nh_table))
+    if(is.null(hurl) || is.na(hurl)) {
+      message(paste0("Could not find a web page for ", nh_table))
+      return(NULL)
+    }
   }
-  if(is.null(colname) )
-    colname = .getVarNames(hurl)$VarNames
+  if(is.null(colname) ) {
+    colname = try(.getVarNames(hurl)$VarNames, silent = TRUE)
+    if (inherits(colname, "try-error") || length(colname) == 0) {
+      message(paste0("Could not parse codebook web page for ", nh_table))
+      return(NULL)
+    }
+  }
 
   ans = vector("list", length=length(colname))
   names(ans)=colname
@@ -92,11 +100,12 @@ nhanesCodebookFromURL <- function(url) {
     url <- paste0(nhanesManifestPrefix, url)
   hurl <- .checkHtml(url)
   if (is.null(hurl) ||  is.na(hurl)) {
-    stop(paste0("could not find a web page at: ", url))
+    message(paste0("Could not find a web page at: ", url))
+    return(NULL)
   }
   colnames <- try(.getVarNames(hurl)$VarNames, silent = TRUE)
   ## return NULL if codebook page cannot be parsed (rather than error)
-  if (inherits(colnames, "try-error")) NULL
+  if (inherits(colnames, "try-error") || length(colnames) == 0) NULL
   else sapply(colnames, .codeBookHelper, hurl, simplify = FALSE)
 } 
 
@@ -116,6 +125,9 @@ nhanesCodebookFromURL <- function(url) {
        x3 = xml2::xml_find_all(x2, "//h3[a[@name]]")
        ## VarNames = unlist(xml2::xml_attrs(xml2::xml_children(x3), "name"))
        gg = xml2::xml_text(x3, trim=TRUE)
+   }
+   if (length(gg) == 0) {
+     return(list(VarNames = character(0), VarDesc = character(0)))
    }
    firstDash = sapply(gg, function(x) unlist(gregexpr('-', x, fixed=T))[1])
    VarNames = substr(gg, 1, firstDash-1)

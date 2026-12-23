@@ -82,6 +82,7 @@ nhanesTranslate <- function(nh_table, colnames = NULL,
   ##
   ## but that behaves badly if length(colname) == 1 (see PR#114)
   if (is.null(codebook)) codebook <- nhanesCodebook(nh_table, dxa = dxa)
+  if (is.null(codebook)) return(NULL)
   if(!is.null(colnames)) codebook <- codebook[colnames]
 
   
@@ -95,7 +96,7 @@ nhanesTranslate <- function(nh_table, colnames = NULL,
     as.data.frame(cb[keep])
   }
   translations <- lapply(codebook, get_translation_table)
-  translations <- translations[!sapply(translations, is.null)]
+  translations <- translations[!vapply(translations, is.null, logical(1))]
 
   ## translations <- lapply(colnames, get_translation_table, hurl, details)
   ## names(translations) <- colnames
@@ -116,7 +117,7 @@ nhanesTranslate <- function(nh_table, colnames = NULL,
     translated <- c() ## Let's keep track of columns that were translated
     notfound   <- c() ## Keep track of columns that were not found
     nskip <- grep('Range of Values', translations) ## 'Range' of values indicates the column is not coded
-    for( i in 1:length(colnames) ) {
+    for( i in seq_along(colnames) ) {
       if(!(i %in% nskip)) {
         cname <- unlist(colnames[i])
         sstr <- paste0('^', cname, '$') # Construct the search string

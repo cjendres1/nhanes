@@ -8,7 +8,10 @@
 
 .nhanesFileSize <- function(url)
 {
-    h <- tolower(curlGetHeaders(url))
+    h <- suppressWarnings(
+        tryCatch(tolower(curlGetHeaders(url)),
+                 error = function(e) character(0))
+    )
     ok <- startsWith(h, "content-length")
     if (any(ok)) {
         ## pick the last one
@@ -195,14 +198,17 @@ nhanesManifest <- function(which = c("public", "limitedaccess", "variables"),
   ## otherwise, fresh download
   ans <- 
     switch(which,
-           public = if (dxa) rbind(nhanesManifest_public(sizes = sizes, verbose = verbose),
-                                   nhanesManifest_DXA_hardcoded(sizes))
-                    else nhanesManifest_public(sizes = sizes, verbose = verbose,
-                                               component = component),
+           public = if (dxa) {
+             pub <- nhanesManifest_public(sizes = sizes, verbose = verbose)
+             if (is.null(pub)) NULL else rbind(pub, nhanesManifest_DXA_hardcoded(sizes))
+           } else nhanesManifest_public(sizes = sizes, verbose = verbose,
+                                        component = component),
            limitedaccess = nhanesManifest_limitedaccess(verbose = verbose),
-           variables = nhanesManifest_variables(verbose = verbose)) |>
-      unique()
-  .nhanesCacheEnv[[ cache_key ]] <- list(manifest = ans, timestamp = Sys.time())
+           variables = nhanesManifest_variables(verbose = verbose))
+  if (!is.null(ans)) {
+    ans <- unique(ans)
+    .nhanesCacheEnv[[ cache_key ]] <- list(manifest = ans, timestamp = Sys.time())
+  }
   ans
 }
 
@@ -369,6 +375,10 @@ nhanesManifest_variables <- function(verbose = TRUE)
     }
   }
   df <- Reduce(rbind, lapply(varURLs, parseComponent))
+  if (is.null(df)) {
+    message("Error occurred during read. No variables returned")
+    return(NULL)
+  }
   names(df) <- c("VarName", "VarDesc", "Table", "TableDesc",
                  "BeginYear", "EndYear", "Component",
                  "UseConstraints")
